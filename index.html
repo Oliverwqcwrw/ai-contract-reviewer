@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Contract Reviewer — Instant Legal Risk Analysis</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #21262d;
+    --border: #30363d;
+    --accent: #58a6ff;
+    --accent2: #1f6feb;
+    --text: #e6edf3;
+    --text2: #8b949e;
+    --high: #f85149;
+    --medium: #d29922;
+    --low: #3fb950;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
+
+  /* Header */
+  header { background: linear-gradient(135deg, #0d1117 0%, #161b22 100%); border-bottom: 1px solid var(--border); padding: 24px 32px; display: flex; align-items: center; gap: 16px; }
+  .logo { width: 44px; height: 44px; background: linear-gradient(135deg, #1f6feb, #58a6ff); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+  header h1 { font-size: 1.5rem; font-weight: 700; color: var(--text); }
+  header p { font-size: 0.875rem; color: var(--text2); margin-top: 2px; }
+
+  /* Layout */
+  main { max-width: 1280px; margin: 0 auto; padding: 28px 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  /* Panels */
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+  .panel-title { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text2); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .panel-title svg { opacity: 0.7; }
+
+  /* Form elements */
+  label { display: block; font-size: 0.85rem; color: var(--text2); margin-bottom: 6px; }
+  select, input[type="text"], input[type="password"], textarea {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); font-size: 0.9rem; padding: 10px 12px; outline: none; transition: border-color 0.2s;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent2); }
+  textarea { resize: vertical; font-family: 'SF Mono', 'Consolas', monospace; font-size: 0.82rem; line-height: 1.6; }
+
+  .form-row { margin-bottom: 14px; }
+  .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 600px) { .form-row-2 { grid-template-columns: 1fr; } }
+
+  .api-key-row { display: flex; gap: 8px; }
+  .api-key-row input { flex: 1; }
+  .toggle-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text2); cursor: pointer; padding: 0 12px; font-size: 0.8rem; white-space: nowrap; transition: background 0.2s; }
+  .toggle-btn:hover { background: var(--border); }
+
+  /* Analyze button */
+  .btn-analyze { width: 100%; margin-top: 6px; padding: 14px; background: linear-gradient(135deg, #1f6feb, #58a6ff); border: none; border-radius: 8px; color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s, transform 0.1s; letter-spacing: 0.02em; }
+  .btn-analyze:hover { opacity: 0.9; }
+  .btn-analyze:active { transform: scale(0.99); }
+  .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Loading */
+  .loader { display: none; align-items: center; justify-content: center; gap: 10px; padding: 40px; color: var(--text2); flex-direction: column; }
+  .loader.active { display: flex; }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Results */
+  #results { display: none; }
+  #results.active { display: block; }
+
+  /* Score card */
+  .score-card { background: var(--surface2); border-radius: 10px; padding: 20px; margin-bottom: 20px; display: flex; align-items: center; gap: 20px; }
+  .score-ring { position: relative; width: 80px; height: 80px; flex-shrink: 0; }
+  .score-ring svg { transform: rotate(-90deg); }
+  .score-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; }
+  .score-info h3 { font-size: 1rem; font-weight: 600; margin-bottom: 6px; }
+  .score-info p { font-size: 0.85rem; color: var(--text2); line-height: 1.5; }
+
+  /* Risk items */
+  .risks-section h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text2); margin-bottom: 12px; }
+  .risk-item { background: var(--surface2); border-radius: 8px; padding: 14px 16px; margin-bottom: 10px; border-left: 3px solid; }
+  .risk-item.high { border-color: var(--high); }
+  .risk-item.medium { border-color: var(--medium); }
+  .risk-item.low { border-color: var(--low); }
+  .risk-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 4px; margin-bottom: 8px; }
+  .risk-badge.high { background: rgba(248,81,73,0.15); color: var(--high); }
+  .risk-badge.medium { background: rgba(210,153,34,0.15); color: var(--medium); }
+  .risk-badge.low { background: rgba(63,185,80,0.15); color: var(--low); }
+  .risk-clause { font-size: 0.82rem; font-family: 'SF Mono', 'Consolas', monospace; color: var(--text2); background: rgba(0,0,0,0.3); padding: 6px 10px; border-radius: 4px; margin-bottom: 8px; word-break: break-word; }
+  .risk-issue { font-size: 0.875rem; color: var(--text); margin-bottom: 8px; line-height: 1.5; }
+  .risk-suggestion { font-size: 0.82rem; color: #58a6ff; line-height: 1.5; }
+  .risk-suggestion::before { content: "💡 "; }
+
+  /* Positive clauses */
+  .positives { margin-top: 16px; }
+  .positives h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text2); margin-bottom: 10px; }
+  .positive-item { display: flex; align-items: flex-start; gap: 8px; font-size: 0.85rem; color: #3fb950; margin-bottom: 6px; line-height: 1.4; }
+  .positive-item::before { content: "✓"; font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+
+  /* Copy button */
+  .copy-btn { display: flex; align-items: center; gap: 6px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text2); cursor: pointer; padding: 8px 14px; font-size: 0.82rem; margin-top: 16px; transition: background 0.2s; }
+  .copy-btn:hover { background: var(--border); color: var(--text); }
+  .copy-btn.copied { color: var(--low); border-color: var(--low); }
+
+  /* Placeholder */
+  .placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; color: var(--text2); text-align: center; gap: 12px; }
+  .placeholder svg { opacity: 0.3; }
+  .placeholder p { font-size: 0.9rem; max-width: 260px; line-height: 1.5; }
+
+  /* Error */
+  .error-box { background: rgba(248,81,73,0.1); border: 1px solid rgba(248,81,73,0.3); border-radius: 8px; padding: 14px 16px; color: var(--high); font-size: 0.875rem; line-height: 1.5; }
+
+  /* Footer / Donate */
+  footer { border-top: 1px solid var(--border); margin-top: 20px; padding: 40px 20px; text-align: center; }
+  .donate-title { font-size: 1rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .donate-subtitle { font-size: 0.85rem; color: var(--text2); margin-bottom: 28px; }
+  .donate-cards { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+  .donate-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; min-width: 200px; }
+  .donate-card h4 { font-size: 0.85rem; font-weight: 600; color: var(--text2); margin-bottom: 10px; }
+  .donate-card img { display: block; margin: 0 auto 10px; border-radius: 6px; background: #fff; }
+  .donate-addr { font-size: 0.68rem; font-family: monospace; color: var(--text2); word-break: break-all; line-height: 1.4; }
+  .footer-copy { margin-top: 32px; font-size: 0.78rem; color: var(--text2); }
+
+  /* Char count */
+  .char-count { font-size: 0.75rem; color: var(--text2); text-align: right; margin-top: 4px; }
+
+  option { background: var(--surface); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚖️</div>
+  <div>
+    <h1>AI Contract Reviewer</h1>
+    <p>Instantly analyze legal documents for risks, red flags, and negotiation opportunities</p>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT: Input -->
+  <div class="panel">
+    <div class="panel-title">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M3.75 2h-.75a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2h-.75V.75a.75.75 0 0 0-1.5 0V2h-5V.75a.75.75 0 0 0-1.5 0V2Z"/></svg>
+      Contract Input
+    </div>
+
+    <div class="form-row-2">
+      <div>
+        <label>Contract Type</label>
+        <select id="contractType">
+          <option value="General">General Contract</option>
+          <option value="Freelance Contract">Freelance Contract</option>
+          <option value="NDA">NDA (Non-Disclosure)</option>
+          <option value="Service Agreement">Service Agreement</option>
+          <option value="Employment Contract">Employment Contract</option>
+        </select>
+      </div>
+      <div>
+        <label>AI Provider</label>
+        <select id="provider" onchange="onProviderChange()">
+          <option value="groq">Groq (Free)</option>
+          <option value="openrouter">OpenRouter (Free tier)</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="openai">OpenAI</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <label>API Key <span id="keyHint" style="color:var(--text2);font-weight:400;"></span></label>
+      <div class="api-key-row">
+        <input type="password" id="apiKey" placeholder="Paste your API key here..." oninput="saveKey()" autocomplete="off">
+        <button class="toggle-btn" onclick="toggleKey()">Show</button>
+      </div>
+      <div style="margin-top:6px;font-size:0.75rem;color:var(--text2);">🔒 Stored locally in your browser — never sent to our servers.</div>
+    </div>
+
+    <div class="form-row">
+      <label>Contract Text</label>
+      <textarea id="contractText" rows="18" placeholder="Paste your contract text here...&#10;&#10;Example: This Agreement is entered into as of [Date] between [Company] (&quot;Client&quot;) and [Freelancer] (&quot;Contractor&quot;)..." oninput="updateCharCount()"></textarea>
+      <div class="char-count" id="charCount">0 characters</div>
+    </div>
+
+    <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">
+      🔍 Analyze Contract
+    </button>
+  </div>
+
+  <!-- RIGHT: Results -->
+  <div class="panel" id="resultsPanel">
+    <div class="panel-title">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg>
+      Analysis Results
+    </div>
+
+    <div class="loader" id="loader">
+      <div class="spinner"></div>
+      <span>Analyzing contract with AI...</span>
+    </div>
+
+    <div id="results">
+      <!-- Score Card -->
+      <div class="score-card" id="scoreCard"></div>
+      <!-- Risks -->
+      <div class="risks-section" id="risksSection"></div>
+      <!-- Positives -->
+      <div class="positives" id="positivesSection"></div>
+      <!-- Copy -->
+      <button class="copy-btn" id="copyBtn" onclick="copyResults()">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"/><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/></svg>
+        Copy Full Report
+      </button>
+    </div>
+
+    <div class="placeholder" id="placeholder">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      <p>Paste your contract text and click <strong>Analyze Contract</strong> to identify risks and get recommendations.</p>
+    </div>
+
+    <div id="errorBox" style="display:none;"></div>
+  </div>
+</main>
+
+<footer>
+  <div class="donate-title">☕ Support This Tool</div>
+  <div class="donate-subtitle">If this saved you time or money on a contract, consider buying me a coffee!</div>
+  <div class="donate-cards">
+    <div class="donate-card">
+      <h4>ETH (ERC-20)</h4>
+      <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=0x11e764fac3fcd4be16da43a252a62b156e06a632" alt="ETH QR" width="100" height="100">
+      <div class="donate-addr">0x11e764fac3fcd4be16da43a252a62b156e06a632</div>
+    </div>
+    <div class="donate-card">
+      <h4>USDT (TRC-20)</h4>
+      <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=TSvC67jexputnNHayVR8fpScwFmwvZV8jp" alt="USDT QR" width="100" height="100">
+      <div class="donate-addr">TSvC67jexputnNHayVR8fpScwFmwvZV8jp</div>
+    </div>
+  </div>
+  <div class="footer-copy">© 2026 AI Contract Reviewer · For informational purposes only — not legal advice</div>
+</footer>
+
+<script>
+const PROVIDERS = {
+  groq: {
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    model: 'llama-3.3-70b-versatile',
+    hint: '— Get free key at console.groq.com'
+  },
+  openrouter: {
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'meta-llama/llama-3.3-70b-instruct:free',
+    hint: '— Free tier available at openrouter.ai'
+  },
+  deepseek: {
+    url: 'https://api.deepseek.com/v1/chat/completions',
+    model: 'deepseek-chat',
+    hint: '— Get key at platform.deepseek.com'
+  },
+  openai: {
+    url: 'https://api.openai.com/v1/chat/completions',
+    model: 'gpt-4o-mini',
+    hint: '— Get key at platform.openai.com'
+  }
+};
+
+const SYSTEM_PROMPT = `You are an expert contract lawyer specializing in freelance and business contracts. Analyze the provided contract and return a JSON response with this exact structure:
+{
+  "overall_score": <0-100, where 100 is completely safe>,
+  "summary": "<2-3 sentence overall assessment>",
+  "risks": [
+    {
+      "level": "high|medium|low",
+      "clause": "<the problematic clause text, max 100 chars>",
+      "issue": "<what's wrong with this clause>",
+      "suggestion": "<how to fix or negotiate it>"
+    }
+  ],
+  "positive_clauses": ["<list of clauses that protect you well>"]
+}
+Only return valid JSON, no markdown, no explanation outside the JSON.`;
+
+let lastResult = null;
+
+function onProviderChange() {
+  const p = document.getElementById('provider').value;
+  document.getElementById('keyHint').textContent = PROVIDERS[p].hint;
+  const saved = localStorage.getItem('apikey_' + p) || '';
+  document.getElementById('apiKey').value = saved;
+}
+
+function saveKey() {
+  const p = document.getElementById('provider').value;
+  const k = document.getElementById('apiKey').value.trim();
+  if (k) localStorage.setItem('apikey_' + p, k);
+}
+
+function toggleKey() {
+  const inp = document.getElementById('apiKey');
+  const btn = document.querySelector('.toggle-btn');
+  if (inp.type === 'password') { inp.type = 'text'; btn.textContent = 'Hide'; }
+  else { inp.type = 'password'; btn.textContent = 'Show'; }
+}
+
+function updateCharCount() {
+  const len = document.getElementById('contractText').value.length;
+  document.getElementById('charCount').textContent = len.toLocaleString() + ' characters';
+}
+
+function showError(msg) {
+  document.getElementById('placeholder').style.display = 'none';
+  document.getElementById('loader').classList.remove('active');
+  document.getElementById('results').classList.remove('active');
+  const eb = document.getElementById('errorBox');
+  eb.style.display = 'block';
+  eb.innerHTML = `<div class="error-box">⚠️ ${msg}</div>`;
+}
+
+function parseJSON(raw) {
+  // Strip markdown code fences
+  let s = raw.trim();
+  s = s.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '');
+  // Find first { to last }
+  const start = s.indexOf('{');
+  const end = s.lastIndexOf('}');
+  if (start !== -1 && end !== -1) s = s.slice(start, end + 1);
+  return JSON.parse(s);
+}
+
+function scoreColor(score) {
+  if (score >= 70) return '#3fb950';
+  if (score >= 40) return '#d29922';
+  return '#f85149';
+}
+
+function scoreLabel(score) {
+  if (score >= 70) return 'Low Risk';
+  if (score >= 40) return 'Moderate Risk';
+  return 'High Risk';
+}
+
+function renderResults(data) {
+  lastResult = data;
+  document.getElementById('placeholder').style.display = 'none';
+  document.getElementById('errorBox').style.display = 'none';
+  document.getElementById('loader').classList.remove('active');
+
+  const score = data.overall_score ?? 50;
+  const color = scoreColor(score);
+  const circ = 2 * Math.PI * 34;
+  const offset = circ - (score / 100) * circ;
+
+  document.getElementById('scoreCard').innerHTML = `
+    <div class="score-ring">
+      <svg width="80" height="80" viewBox="0 0 80 80">
+        <circle cx="40" cy="40" r="34" fill="none" stroke="var(--border)" stroke-width="6"/>
+        <circle cx="40" cy="40" r="34" fill="none" stroke="${color}" stroke-width="6"
+          stroke-dasharray="${circ}" stroke-dashoffset="${offset}" stroke-linecap="round"/>
+      </svg>
+      <div class="score-num" style="color:${color}">${score}</div>
+    </div>
+    <div class="score-info">
+      <h3 style="color:${color}">${scoreLabel(score)}</h3>
+      <p>${data.summary || ''}</p>
+    </div>`;
+
+  const risks = data.risks || [];
+  const rHigh = risks.filter(r => r.level === 'high');
+  const rMed = risks.filter(r => r.level === 'medium');
+  const rLow = risks.filter(r => r.level === 'low');
+
+  let html = '';
+  if (risks.length === 0) {
+    html = '<p style="color:var(--text2);font-size:0.875rem;">No specific risk clauses identified.</p>';
+  } else {
+    html += `<h4>⚠️ Risk Clauses (${risks.length} found)</h4>`;
+    [...rHigh, ...rMed, ...rLow].forEach(r => {
+      const lv = r.level || 'low';
+      const emoji = lv === 'high' ? '🔴' : lv === 'medium' ? '🟡' : '🟢';
+      html += `<div class="risk-item ${lv}">
+        <div class="risk-badge ${lv}">${emoji} ${lv.toUpperCase()} RISK</div>
+        <div class="risk-clause">${escHtml(r.clause || '')}</div>
+        <div class="risk-issue">${escHtml(r.issue || '')}</div>
+        <div class="risk-suggestion">${escHtml(r.suggestion || '')}</div>
+      </div>`;
+    });
+  }
+  document.getElementById('risksSection').innerHTML = html;
+
+  const pos = data.positive_clauses || [];
+  if (pos.length > 0) {
+    let ph = '<h4>✅ Well-Protected Clauses</h4>';
+    pos.forEach(p => { ph += `<div class="positive-item">${escHtml(p)}</div>`; });
+    document.getElementById('positivesSection').innerHTML = ph;
+  } else {
+    document.getElementById('positivesSection').innerHTML = '';
+  }
+
+  document.getElementById('results').classList.add('active');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+async function analyze() {
+  const text = document.getElementById('contractText').value.trim();
+  if (!text) { showError('Please paste your contract text before analyzing.'); return; }
+  if (text.length < 50) { showError('Contract text seems too short. Please paste the full contract.'); return; }
+
+  const p = document.getElementById('provider').value;
+  const key = document.getElementById('apiKey').value.trim();
+  if (!key) { showError(`Please enter your ${p.toUpperCase()} API key. ${PROVIDERS[p].hint}`); return; }
+
+  const contractType = document.getElementById('contractType').value;
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyzing...';
+  document.getElementById('placeholder').style.display = 'none';
+  document.getElementById('errorBox').style.display = 'none';
+  document.getElementById('results').classList.remove('active');
+  document.getElementById('loader').classList.add('active');
+
+  const cfg = PROVIDERS[p];
+  const userMsg = `Contract Type: ${contractType}\n\n${text}`;
+
+  const body = {
+    model: cfg.model,
+    messages: [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: userMsg }
+    ],
+    temperature: 0.2,
+    max_tokens: 4096
+  };
+
+  const headers = {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${key}`
+  };
+  if (p === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://oliverwqcwrw.github.io/ai-contract-reviewer/';
+    headers['X-Title'] = 'AI Contract Reviewer';
+  }
+
+  try {
+    const res = await fetch(cfg.url, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || `HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    const content = json.choices?.[0]?.message?.content;
+    if (!content) throw new Error('Empty response from AI');
+    const data = parseJSON(content);
+    renderResults(data);
+  } catch (e) {
+    showError(`Analysis failed: ${e.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔍 Analyze Contract';
+  }
+}
+
+function buildReport() {
+  if (!lastResult) return '';
+  const d = lastResult;
+  let r = `AI CONTRACT ANALYSIS REPORT\n${'='.repeat(40)}\n\n`;
+  r += `Overall Safety Score: ${d.overall_score}/100\n`;
+  r += `Risk Level: ${scoreLabel(d.overall_score)}\n\n`;
+  r += `Summary:\n${d.summary}\n\n`;
+  if (d.risks && d.risks.length > 0) {
+    r += `RISK CLAUSES (${d.risks.length}):\n${'-'.repeat(30)}\n`;
+    d.risks.forEach((rk, i) => {
+      r += `\n${i+1}. [${rk.level?.toUpperCase()} RISK]\n`;
+      r += `   Clause: ${rk.clause}\n`;
+      r += `   Issue: ${rk.issue}\n`;
+      r += `   Suggestion: ${rk.suggestion}\n`;
+    });
+  }
+  if (d.positive_clauses && d.positive_clauses.length > 0) {
+    r += `\nPOSITIVE CLAUSES:\n${'-'.repeat(30)}\n`;
+    d.positive_clauses.forEach(p => { r += `✓ ${p}\n`; });
+  }
+  return r;
+}
+
+function copyResults() {
+  const txt = buildReport();
+  navigator.clipboard.writeText(txt).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.classList.add('copied');
+    btn.innerHTML = '✓ Copied!';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"/><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/></svg> Copy Full Report';
+    }, 2000);
+  });
+}
+
+// Init: load saved key for default provider
+onProviderChange();
+</script>
+</body>
+</html>
